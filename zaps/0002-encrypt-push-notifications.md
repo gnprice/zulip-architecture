@@ -263,32 +263,18 @@ The steps are:
    3. Process the resulting plaintext as a notification.
 
 
-## WORK HERE
+### Registering a client device
 
+This operation occurs after a client logs into a Zulip server
+and therefore creates an Account record in its database.
+The purpose of the operation is to set the needed fields on Account
+and create the needed PushDevice record on the server
+and RemotePushDevice record on the bouncer
+to enable the "sending a notification" operation above to succeed.
 
-Each mobile Zulip client logged into a server will generate a private
-key, and share the public key with the server.  Each notification the
-server sends to that client will be encrypted with that public key.
+Some steps may happen repeatedly due to retries, as detailed below.
 
-
-
-TODO ensure key excluded from device backups;
-  on restore, register new token and key
-
-
-
-# Detailed design
-
-## High-Level Plan
-
-- Client generates an asymmetric key pair (public and private key).
-  It stores the private key securely and makes an API call to the server
-  with the public key to register itself for push notifications.
-
-
-## Operation
-
-### To register a new push device for a Zulip account
+TODO edit
 
 1. The client checks the [`get-server-settings`](https://zulip.com/api/get-server-settings)
    response to see whether the server advertises the `encrypted_push_notifications`
@@ -385,6 +371,31 @@ TODO ensure key excluded from device backups;
    retrying and keep sending the server admin error messages about it
    — appropriately so — but we don’t accumulate ghost clients.
 
+
+## WORK HERE
+
+
+Each mobile Zulip client logged into a server will generate a private
+key, and share the public key with the server.  Each notification the
+server sends to that client will be encrypted with that public key.
+
+
+
+TODO ensure key excluded from device backups;
+  on restore, register new token and key
+
+
+
+# Detailed design
+
+## High-Level Plan
+
+- Client generates an asymmetric key pair (public and private key).
+  It stores the private key securely and makes an API call to the server
+  with the public key to register itself for push notifications.
+
+
+## Operation
 
 ### Miscellaneous
 
