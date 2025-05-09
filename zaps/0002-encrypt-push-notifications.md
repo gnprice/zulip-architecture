@@ -85,10 +85,14 @@ By default, in this situation notifications will continue to be
 sent and delivered without end-to-end encryption,
 following the same protocol that Zulip uses today.
 
-The server will also have both a server-level and a realm-level
-setting to make end-to-end encryption mandatory on notifications.
-When either setting is enabled, no unencrypted notifications will be
+Server admins, realm admins, and individual users will also have
+the option to require all notifications to be end-to-end encrypted.
+The server will offer both a server-level and a realm-level setting;
+when either setting is enabled, no unencrypted notifications will be
 sent, and older clients will no longer receive notifications.
+The client will offer a setting; when enabled, the client will not
+register for notifications except through this protocol,
+and so will not cause older servers to send it notifications.
 
 TODO ensure those settings
 
@@ -276,51 +280,81 @@ Some steps may happen repeatedly due to retries, as detailed below.
 
 TODO edit
 
-1. The client checks the [`get-server-settings`](https://zulip.com/api/get-server-settings)
-   response to see whether the server advertises the `encrypted_push_notifications`
-   capability (or has a new enough feature level, details TBD).
+1. The client determines whether the server supports this
+   specification, using the information it received in the
+   [`get-server-settings`](https://zulip.com/api/get-server-settings)
+   response.
 
-   If it does not, it uses the legacy push notifications registration flow.
-   (Note: We’ll likely want settings to require E2E encryption; that can come
-   after the feature is complete).
+   TBD: That information might be expressed as a capability
+     `encrypted_push_notifications`, or just as a feature level.
 
-1. If the client already has `push_account_id`, `push_public_key`, and
-   `push_private_key` set on the `Account` record for this account,
-   it proceeds to the next step.
+   If the server supports this specification, proceed to the next step.
 
-   Otherwise, the client generates a random 64-bit integer `push_account_id`
-   and an asymmetric key pair `push_public_key` and `push_private key`,
-   and stores these on the `Account` record.
+   Otherwise, if the user has enabled mandatory E2EE in their
+   client settings, end the operation and skip the remaining steps.
+   TODO make sure that's visible in notification troubleshooting UI
 
-1. The client builds a JSON object `push_registration` of type `PushRegistration`,
-   using the current time for `timestamp`.
-   It encrypts this to `bouncer_public_key` as `encrypted_push_registration`.
+   Otherwise, use the legacy flow for push notifications registration,
+   and skip the remaining steps below.
 
-   The client then makes an API call to the server (authenticated with the user’s
-   API key) with arguments `push_account_id`, `encrypted_push_registration`,
-   `bouncer_public_key`, `push_public_key`, and `token_kind`.
+2. On the client:
 
-   If the server responds with a 500 error, the client retries to register.
+   If `push_account_id`, `push_public_key`, and `push_private_key` are
+   already set on the `Account` record, proceed to the next step.
 
-   The server creates a `PushDevice` instance. It replies to the client with a
-   success response, and asynchronously initiates the next step.
+   Otherwise, generate a random 64-bit integer `push_account_id` and
+   an asymmetric key pair `push_public_key` and `push_private_key`.
+   Store these on the `Account` record.
 
-   - On success response, the client initiates a timeout to check the `push_account_ids`
-     map provided in the [register-queue](https://zulip.com/api/register-queue)
-     response (see the [Miscellaneous](#miscellaneous) section for details), to
-     verify whether the asynchronous step has succedded. If the status remains
-     `"pending"`, the client displays a notice to inform the user that push
-     notifications are not yet set up.
+3. On the client:
 
-   - Next step asynchronous: It ensures that the bouncer service 500ing will just
-     cause queueing of those requests for the local server, the mobile client
-     doesn’t need to deal with retries here. Handling of 500 is discussed below.
+   1. Construct a PushRegistration object,
+      using the current time for `timestamp`.
 
-1. The server makes an API call to the push bouncer (authenticated with the
+   2. Encode the PushRegistration object as JSON.
+      Encrypt the JSON string to `bouncer_public_key`,
+      as `encrypted_push_registration`.
+
+   3. Make an API request to the server with arguments `push_account_id`,
+      `encrypted_push_registration`, `bouncer_public_key`,
+      `push_public_key`, and `token_kind`.
+
+      The request is authenticated with the user’s API key, in the
+      same way as other requests the client makes to the server.
+
+   4. If the server responds with a 500 error,
+      the client retries to register.
+
+4. On the server, handling the request from the client:
+
+   1. Create a `PushDevice` record.
+
+   2. Reply to the client with a success response.
+
+   3. Asynchronously (i.e., without waiting for the result before
+      responding to the client), initiate the next server step below.
+
+      Next step asynchronous: It ensures that the bouncer service 500ing will just
+      cause queueing of those requests for the local server, the mobile client
+      doesn’t need to deal with retries here. Handling of 500 is discussed below.
+
+5. On the client, upon a success response from the request above:
+
+   Initiate a timeout to check the `push_account_ids`
+   map provided in the [register-queue](https://zulip.com/api/register-queue)
+   response (see the [Miscellaneous](#miscellaneous) section for details), to
+   verify whether the asynchronous step has succedded. If the status remains
+   `"pending"`, the client displays a notice to inform the user that push
+   notifications are not yet set up.
+
+6. On the server, make an API call to the push bouncer (authenticated with the
    server’s API key) with arguments `realm_uuid`, `push_account_id`,
    `encrypted_push_registration`, and `bouncer_public_key`.
 
-   The push bouncer:
+7. On the bouncer, handling the request from the server:
+
+   WORK HERE
+
    1. Uses `bouncer_public_key` to look up the corresponding `private_key`
       in `push_registration_encryption_keys` map; raises a coded `JsonableError`
       if not found.
