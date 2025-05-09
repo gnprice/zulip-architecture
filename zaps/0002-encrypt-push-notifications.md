@@ -278,7 +278,7 @@ to enable the "sending a notification" operation above to succeed.
 
 Some steps may happen repeatedly due to retries, as detailed below.
 
-TODO edit
+TODO edit; say when the client restarts this
 
 1. The client determines whether the server supports this
    specification, using the information it received in the
@@ -386,8 +386,6 @@ TODO edit
 
 8. On the server, handling the bouncer's response to the request:
 
-   TODO edit
-
    * On success, the response contains a `device_id` value.
 
      In the `PushDevice` record, set `bouncer_device_id` to the given
@@ -395,36 +393,51 @@ TODO edit
      and `bouncer_public_key` to null.
 
      (Once `bouncer_device_id` is set, `encrypted_push_registration`
-     and `bouncer_public_key` will no longer be used.)
+     and `bouncer_public_key` are no longer of use.)
+
+     The client is now successfully registered and ready to receive
+     notifications.
 
    * On error due to unknown `bouncer_public_key`:
 
-     Forget the `push_account_id`.
-     The server will not retry its request to the bouncer.
+     Delete the `PushDevice` record.
+
+     TODO edit
 
      Include an additional `reason`
      field with the value `"invalid bouncer_public_key"` in the event
      sent to remove the `push_account_id` from the `push_account_ids`
      map (see the [Miscellaneous](#miscellaneous) section).
-
      The client uses the `reason` field to inform the user that they
      need to update the app to continue using push notifications.
 
    * On error due to a stale request:
 
-     Forget the `push_account_id`.
-     The server will not retry its request to the bouncer.
+     Delete the `PushDevice` record.
 
-     The error is logged on the server and is also sent via email to the admin.
+     This error indicates a long-lasting outage somewhere between
+     the server and the bouncer, most likely in either the server
+     or its local network configuration.
+     Report the error to the server admins in the same way
+     as other errors indicating an operational issue,
+     for example in the server log and by email.
 
    * On other errors, including 5xx errors and network errors:
 
-     Keep retrying, up to `PUSH_REGISTRATION_LIVENESS_TIMEOUT`.
+     Wait in order to back off,
+     using exponential random backoff according to standard practice.
+     Then, asynchronously, retry the request.
 
-   Forgetting the `push_account_id` causes the client to retry from scratch,
-   if it’s still in use. That way if the client keeps being used, we keep
-   retrying and keep sending the server admin error messages about it
-   — appropriately so — but we don’t accumulate ghost clients.
+     Before making a retry request, check if the request is already
+     past the `PUSH_REGISTRATION_LIVENESS_TIMEOUT` threshold and
+     therefore stale.  If so, skip making the request, and instead
+     proceed as if the request had failed due to staleness, above.
+
+   (Forgetting the `PushDevice` record will cause the client to retry
+   the operation from scratch, if the client is still in use.
+   That way if the client keeps being used, we keep retrying and keep
+   sending the server admin error messages about it — appropriately so
+   — but we don’t accumulate ghost clients.)
 
 
 ## WORK HERE
@@ -442,13 +455,6 @@ TODO ensure key excluded from device backups;
 
 
 # Detailed design
-
-## High-Level Plan
-
-- Client generates an asymmetric key pair (public and private key).
-  It stores the private key securely and makes an API call to the server
-  with the public key to register itself for push notifications.
-
 
 ## Operation
 
