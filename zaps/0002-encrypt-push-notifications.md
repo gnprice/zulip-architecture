@@ -124,6 +124,9 @@ class Account:
   push_public_key: PublicKey  # Public key corresponding to push_private_key
 ```
 
+TODO ensure key excluded from device backups;
+  on restore, register new token and key
+
 
 ### PushRegistration objects
 
@@ -177,6 +180,21 @@ To support older clients, the bouncer continues to accept the
 older public keys for a period of time, allowing clients to upgrade.
 Once a sufficient portion of clients have updated, the corresponding
 old keys are removed from the map.
+
+
+## Making requests
+
+### From server to bouncer
+
+- For Zulip Cloud, a background fact about the push bouncer is that it runs
+  on the same server and database as the main application; it’s not a separate
+  service. So, as an optimization, we skip the HTTP request and instead invoke
+  the bouncer functionality through Python function calls within the server codebase.
+
+  To keep things conceptually similar to the self-hosted case with the fewest
+  different scenarios to think through (reducing the risk of bugs), we avoid
+  optimizations like sending requests directly to FCM/APNs from the server
+  without involving bouncer codepath.
 
 
 ## Operations
@@ -485,40 +503,15 @@ It uses the result in two ways:
     surprised that push notifications aren't working for them.
     The client might show a warning banner to the user.
 
-
-## WORK HERE
-
-
-Each mobile Zulip client logged into a server will generate a private
-key, and share the public key with the server.  Each notification the
-server sends to that client will be encrypted with that public key.
-
-
-TODO ensure key excluded from device backups;
-  on restore, register new token and key
-
-
 TODO this doesn't really work, would need to be combined with
   separate API keys:
   > It can also support a UI for showing the user what devices they have
   > connected, and revoking any they aren’t using.
 
 
-# Detailed design
+### Expiring tokens
 
-## Operation
-
-### Miscellaneous
-
-- For Zulip Cloud, a background fact about the push bouncer is that it runs
-  on the same server and database as the main application; it’s not a separate
-  service. So, as an optimization, we skip the HTTP request and instead invoke
-  the bouncer functionality through Python function calls within the server codebase.
-
-  To keep things conceptually similar to the self-hosted case with the fewest
-  different scenarios to think through (reducing the risk of bugs), we avoid
-  optimizations like sending requests directly to FCM/APNs from the server
-  without involving bouncer codepath.
+TODO edit
 
 - If APNs or FCM indicates to the push bouncer that the token is invalid
   or expired, the push bouncer sets `expired_time` to now. In that case
@@ -537,15 +530,21 @@ TODO this doesn't really work, would need to be combined with
   from the `RemotePushDevice` table where `expired_time` is set, and remove
   these devices from `PushDevice`.
 
-- If the client’s device token changes:
-  - Repeat the procedure to register a new push device. Use a fresh `push_account_id`.
-  - Optionally try to tell the server to forget the old token.
-    (Optional because we expect APNs/FCM to report the token to the bouncer
-    as invalid in this case.)
 
-### Background info
+### If the client’s device token changes
 
-What is a “push token”?
+TODO edit
+
+- Repeat the procedure to register a new push device. Use a fresh `push_account_id`.
+
+- Optionally try to tell the server to forget the old token.
+  (Optional because we expect APNs/FCM to report the token to the bouncer
+  as invalid in this case.)
+
+
+## Background info
+
+### What is a “push token”?
 
 The push token is a shared secret between
 - APNs/FCM, which generates it
