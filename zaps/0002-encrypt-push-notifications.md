@@ -353,41 +353,56 @@ TODO edit
 
 7. On the bouncer, handling the request from the server:
 
-   WORK HERE
+   1. Use `bouncer_public_key` to look up the corresponding `private_key`
+      in `push_registration_encryption_keys` map.
+      If not found, fail with an error code.
 
-   1. Uses `bouncer_public_key` to look up the corresponding `private_key`
-      in `push_registration_encryption_keys` map; raises a coded `JsonableError`
-      if not found.
+   2. Decrypt the given `encrypted_push_registration` with the
+      resulting `private_key`, to produce `push_registration`.
 
-   1. Decrypts `push_registration` with `private_key` found above.
+   3. Check the `timestamp` for liveness: no older than
+      `PUSH_REGISTRATION_LIVENESS_TIMEOUT`.
 
-   1. Check the `timestamp` for liveness, `PUSH_REGISTRATION_LIVENESS_TIMEOUT`
-      which equals `24 * 60 * 60` seconds is a good age limit because
-      a day is longer than any minor outage.
+      The value of `PUSH_REGISTRATION_LIVENESS_TIMEOUT` might be
+      1 day, i.e. `24 * 60 * 60` seconds,
+      in order to be longer than any minor outage.
 
-      A coded `JsonableError` should be used if the timestamp is stale.
+      If the timestamp is older than the threshold,
+      then the request is stale; fail with an error code.
 
-   1. Checks that it doesn’t already have a `RemotePushDevice` for
-      this `token` and `push_account_id`. If it does already have
-      such a record, it returns success with the `device_id` corresponding
-      to that record.
+   4. Look in `RemotePushDevice` for a record with the given
+      `token` and `push_account_id`.
 
-      This helps to avoid creating a duplicate record if the server
-      previously made the request, didn’t get the success response
-      (due to network failure or whatever), and retried.
+      If a record exists, return success,
+      with the `device_id` from that record.
 
-   1. Creates a `RemotePushDevice` instance, generating a `device_id`.
+      * This helps to avoid creating a duplicate record if the server
+        previously made the request, didn’t get the success response
+        (due to network failure or whatever), and retried.
 
-   **On success**, the bouncer replies to the server with `device_id`.
-   The server stores this `device_id` in the `bouncer_device_id` field
-   of the corresponding `PushDevice` record and sets its `encrypted_push_registration`
-   and `bouncer_public_key` fields to `null`. Once `bouncer_device_id` is set
-   `encrypted_push_registration` and `bouncer_public_key` is no longer used,
-   so they are safely cleared at this point.
+   5. Otherwise, create a `RemotePushDevice` record,
+      generating a `device_id`.
+      Return success with that `device_id`.
 
-   **On error**:
-   - If the error is due to an invalid `bouncer_public_key`, don't retry
-     and forget the `push_account_id`. Include an additional `reason`
+8. On the server, handling the bouncer's response to the request:
+
+   TODO edit
+
+   * On success, the response contains a `device_id` value.
+
+     In the `PushDevice` record, set `bouncer_device_id` to the given
+     `device_id`, and set `encrypted_push_registration`
+     and `bouncer_public_key` to null.
+
+     (Once `bouncer_device_id` is set, `encrypted_push_registration`
+     and `bouncer_public_key` will no longer be used.)
+
+   * On error due to unknown `bouncer_public_key`:
+
+     Forget the `push_account_id`.
+     The server will not retry its request to the bouncer.
+
+     Include an additional `reason`
      field with the value `"invalid bouncer_public_key"` in the event
      sent to remove the `push_account_id` from the `push_account_ids`
      map (see the [Miscellaneous](#miscellaneous) section).
@@ -395,10 +410,16 @@ TODO edit
      The client uses the `reason` field to inform the user that they
      need to update the app to continue using push notifications.
 
-   - If it's a liveness error, don't retry and forget the `push_account_id`.
+   * On error due to a stale request:
+
+     Forget the `push_account_id`.
+     The server will not retry its request to the bouncer.
+
      The error is logged on the server and is also sent via email to the admin.
 
-   - Otherwise, the server keeps retrying for `PUSH_REGISTRATION_LIVENESS_TIMEOUT` seconds.
+   * On other errors, including 5xx errors and network errors:
+
+     Keep retrying, up to `PUSH_REGISTRATION_LIVENESS_TIMEOUT`.
 
    Forgetting the `push_account_id` causes the client to retry from scratch,
    if it’s still in use. That way if the client keeps being used, we keep
