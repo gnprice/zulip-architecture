@@ -2,16 +2,44 @@
 
 # Summary
 
-Proposal to add end-to-end encryption for mobile push notifications.
+This proposal adds end-to-end encryption to Zulip's mobile push
+notifications, from the Zulip server to the user's device.
+
 
 # Motivation
 
-Currently, the Zulip Push Notification Forwarding Service receives
-(but does not store or log) the contents of individual mobile push notifications.
+In order to deliver a push notification to the Zulip mobile app
+on a user's device, a Zulip server sends the notification to
+the [Zulip Mobile Push Notification Service][bouncer-doc]
+([permalink][bouncer-doc-permalink]) run by Kandra Labs,
+which in turn sends it to a service run by Apple or Google
+for delivering to an iOS or Android device respectively.
+This structure is [required][bouncer-needed-doc]
+by Google's and Apple's respective security models
+for mobile push notifications.
 
-Adding end-to-end encryption for push notifications will ensure that the
-actual message content does not need to be readable by the push notification
-bouncer (or Google/Apple's servers, for that matter).
+The Zulip Mobile Push Notification Service
+[does not store or log][bouncer-privacy-doc]
+the contents of notifications.
+Nevertheless many Zulip server admins would prefer to avoid
+notification contents being readable in the first place
+by services run by Kandra Labs, Google, or Apple.
+
+Current versions of Zulip offer the option to
+[redact message content][bouncer-privacy-doc] from notifications
+(so removing the most sensitive information, at the cost of
+reducing the value of the notifications)
+or to not enable mobile push notifications at all.
+By encrypting the notification contents end-to-end, we can make it
+possible for server admins to fully enable mobile push notifications
+while keeping their contents cryptographically hidden from all parties
+in between the individual Zulip server and its users.
+
+[bouncer-doc]: https://zulip.readthedocs.io/en/latest/production/mobile-push-notifications.html
+[bouncer-doc-permalink]: https://github.com/zulip/zulip/blob/1a41a13ea3ff8b0cfbf833c0f26b4d6bbf3aaad2/docs/production/mobile-push-notifications.md
+[bouncer-needed-doc]: https://github.com/zulip/zulip/blob/1a41a13ea3ff8b0cfbf833c0f26b4d6bbf3aaad2/docs/production/mobile-push-notifications.md#why-a-push-notification-service-is-necessary
+[bouncer-privacy-doc]: https://github.com/zulip/zulip/blob/1a41a13ea3ff8b0cfbf833c0f26b4d6bbf3aaad2/docs/production/mobile-push-notifications.md#security-and-privacy
+
 
 # Detailed design
 
