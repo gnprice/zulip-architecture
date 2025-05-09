@@ -440,6 +440,52 @@ TODO edit; say when the client restarts this
    — but we don’t accumulate ghost clients.)
 
 
+### In register-queue
+
+In the data which the server sends the client in the
+[register-queue](https://zulip.com/api/register-queue) response,
+and keeps updated via events, we add the following:
+
+* `push_account_ids`, a JSON object,
+  with one entry for each of the user's `PushDevice` records.
+
+  * The key is `PushDevice.push_account_id`.
+
+  * The value is either `"active"` or `"pending"`,
+    representing the status of the device's registration.
+
+    The status is pending if `PushDevice.bouncer_device_id` is null,
+    and active otherwise.
+
+    TODO make the value an object
+
+The client should look up in this map the `push_account_id` value
+from the corresponding `Account` record.
+It uses the result in two ways:
+
+* This data governs whether to retry registering.
+  If there is no matching `push_account_ids` entry,
+  the client should retry; otherwise not.
+
+  TODO tie this back to that section
+
+* This data can be used to feed a notifications troubleshooting UI.
+
+  * If the status is active, then registration has succeeded
+    and (as far as this piece of information is concerned)
+    there is nothing to warn about.
+
+  * If the status is pending, or if there is no matching entry,
+    then registration has not succeeded
+    and push notifications will not be sent to this client.
+
+    If the `Account` record was created within the last few minutes,
+    then this may be normal.  Otherwise, it represents at least a
+    temporary outage somewhere in the chain, and the user may be
+    surprised that push notifications aren't working for them.
+    The client might show a warning banner to the user.
+
+
 ## WORK HERE
 
 
@@ -448,10 +494,14 @@ key, and share the public key with the server.  Each notification the
 server sends to that client will be encrypted with that public key.
 
 
-
 TODO ensure key excluded from device backups;
   on restore, register new token and key
 
+
+TODO this doesn't really work, would need to be combined with
+  separate API keys:
+  > It can also support a UI for showing the user what devices they have
+  > connected, and revoking any they aren’t using.
 
 
 # Detailed design
@@ -476,22 +526,6 @@ TODO ensure key excluded from device backups;
   a device with `expired_time` already set — it returns an error to the server
   that the `device_id` is no longer valid, and the server removes it.
   
-- The server gives the client a map of the user’s currently valid `push_account_id`s
-  and their registration status ("active", "pending") with the bouncer
-  as part of the [register-queue](https://zulip.com/api/register-queue)
-  response, and keeps it updated through events.
-  - This allows the client to determine if the `push_account_id` it has
-    locally for the account is missing on the `push_account_ids` map.
-    If missing, it knows it needs to reregister the push device.
-    This data helps the client to show a notice to the user if
-    the server continues to retry the registration with the bouncer
-    (for `PUSH_REGISTRATION_LIVENESS_TIMEOUT` seconds).
-
-  - The status would be useful for a troubleshooting UI.
-
-  - It can also support a UI for showing the user what devices they have
-    connected, and revoking any they aren’t using.
-
 - The push bouncer can garbage-collect `RemotePushDevice` records whose
   `expired_time` is sufficiently far in the past, using a longer threshold
   than `PUSH_REGISTRATION_LIVENESS_TIMEOUT`. (Keeping them around for that
